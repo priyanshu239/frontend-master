@@ -1,7 +1,5 @@
-import 'react-native-get-random-values';
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import {
-  SafeAreaView,
   StyleSheet,
   Text,
   View,
@@ -14,15 +12,46 @@ import {
   KeyboardAvoidingView,
   ScrollView,
   StatusBar,
+  NativeModules,
 } from 'react-native';
-import {
-  RTCPeerConnection,
-  RTCIceCandidate,
-  RTCSessionDescription,
-  RTCView,
-  mediaDevices,
-  MediaStream,
-} from 'react-native-webrtc';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+
+const hasWebRTC = !!NativeModules.WebRTCModule;
+
+let WebRTCModule: any = {};
+if (hasWebRTC) {
+  try {
+    require('react-native-get-random-values');
+    WebRTCModule = require('react-native-webrtc');
+  } catch (e) {
+    console.error('Failed to load WebRTC native modules', e);
+  }
+}
+
+// Fallback components/classes for Expo Go
+const RTCPeerConnection = hasWebRTC ? WebRTCModule.RTCPeerConnection : class {
+  addIceCandidate = () => {};
+  addTrack = () => {};
+  createOffer = async () => ({});
+  createAnswer = async () => ({});
+  setLocalDescription = async () => ({});
+  setRemoteDescription = async () => ({});
+  close = () => {};
+  addEventListener = () => {};
+  removeEventListener = () => {};
+};
+const RTCIceCandidate = hasWebRTC ? WebRTCModule.RTCIceCandidate : class {};
+const RTCSessionDescription = hasWebRTC ? WebRTCModule.RTCSessionDescription : class {};
+const RTCView = hasWebRTC ? WebRTCModule.RTCView : (props: any) => (
+  <View style={[props.style, { backgroundColor: '#334155', justifyContent: 'center', alignItems: 'center' }]}>
+    <Text style={{ color: 'white', textAlign: 'center', padding: 20 }}>
+      Video not available in Expo Go
+    </Text>
+  </View>
+);
+const mediaDevices = hasWebRTC ? WebRTCModule.mediaDevices : { getUserMedia: async () => { throw new Error('WebRTC not supported'); } };
+const MediaStream = hasWebRTC ? WebRTCModule.MediaStream : class {};
+
 
 import { API_URL, WS_BASE } from './config';
 
@@ -141,6 +170,10 @@ const App = () => {
   };
 
   const startLocalStream = async () => {
+    if (!hasWebRTC) {
+      console.warn('WebRTC is not supported in this environment (Expo Go)');
+      return;
+    }
     try {
       const stream = await mediaDevices.getUserMedia({
         audio: true,
@@ -393,6 +426,13 @@ const App = () => {
   };
 
   const startCall = async (user: User) => {
+    if (!hasWebRTC) {
+      Alert.alert(
+        'Feature Not Supported',
+        'Video calls are not supported in the standard Expo Go app. Please use a Development Build to access this feature.',
+      );
+      return;
+    }
     setCallTarget(user);
     setCalling(true);
     setScreen('call');
@@ -464,10 +504,11 @@ const App = () => {
 
   // ── Setup Screen ──────────────────────────────────────────────────────────
   const renderSetup = () => (
-    <KeyboardAvoidingView
-      style={styles.setupContainer}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
+    <SafeAreaView style={{ flex: 1, backgroundColor: '#0F172A' }}>
+      <KeyboardAvoidingView
+        style={styles.setupContainer}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
       <StatusBar barStyle="light-content" />
       <View style={styles.setupCard}>
         <View style={styles.logoContainer}>
@@ -564,6 +605,7 @@ const App = () => {
         </View>
       </View>
     </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 
   // ── People Tab ────────────────────────────────────────────────────────────
